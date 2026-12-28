@@ -1160,18 +1160,206 @@ function camera(dt) {
   if (!CALM) S.yaw += .16 * ease((S.idle - 1.2) / 2.5) * dt / Math.sqrt(S.zoom);
 }
 
+// play: the parts of an object answer a finger. A touch on a part moves that part, a touch anywhere else turns the object.
+// PLAY[id] = { parts(): [{ id, c, s, pose?, test?, rub? }], walls: [{ c, s }], down(hit, h), drag(h), up(h, tap), step(dt), move(f, set), turned(dx, dz) }; boxes in the object's own space
+const PLAY = {}, held = new Map(), found = new Set(); // found: the objects of which a part has been touched; until then its parts stir a little by themselves
+class Spring { // x runs after `to`; k stiff, c damping
+  constructor(k, c, x = 0) { this.k = k; this.c = c; this.x = x; this.v = 0; this.to = x; }
+  step(dt, k = this.k, c = this.c) { for (let n = Math.ceil(dt * 240), h = dt / n; n-- > 0;) { this.v += ((this.to - this.x) * k - this.v * c) * h; this.x += this.v * h; } }
+}
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+// ---- from the glass into the object and back
+const lens9 = () => { const r = canvas.getBoundingClientRect(), off = Math.min(.36, PAD[1] / r.height) - PAD[0] / r.height; return { r, x0: r.width / 2, y0: r.height / 2 * (1 - off) }; };
+const back = (R, v) => [0, 1, 2].map(i => R[i * 3] * v[0] + R[i * 3 + 1] * v[1] + R[i * 3 + 2] * v[2]);
+function ray(x, y) { const L = lens9(), R = turn(), a = (x - L.r.left - L.x0) / S.px, b = (L.y0 - (y - L.r.top)) / S.px; return { o: V.add(back(R, [0, 0, 9]), S.at), d: V.norm(back(R, [a, b, -9])) }; }
+function project(p) { const L = lens9(), R = turn(), d = V.sub(p, S.at), v = [0, 1, 2].map(i => R[i] * d[0] + R[i + 3] * d[1] + R[i + 6] * d[2]), t = 1 - v[2] / 9; return [L.r.left + L.x0 + v[0] / t * S.px, L.r.top + L.y0 - v[1] / t * S.px]; }
+const hitBox = (r, c, s, g = 0) => { let a = 0, b = 99; for (let i = 0; i < 3; i++) { const e = s[i] / 2 + g, d = Math.abs(r.d[i]) < 1e-9 ? 1e-9 : r.d[i], p = (c[i] - e - r.o[i]) / d, q = (c[i] + e - r.o[i]) / d; a = Math.max(a, Math.min(p, q)); b = Math.min(b, Math.max(p, q)); } return a < b ? a : null; };
+// the part under a point: small parts get a wider edge for a fingertip; a part behind the body does not count
+function pick(x, y, fat) {
+  const P = PLAY[S.obj.id]; if (!P) return null; const r = ray(x, y); let best = null, wall = 99; for (const w of P.walls) { const t = hitBox(r, w.c, w.s); if (t !== null) wall = Math.min(wall, t); }
+  for (const q of P.parts()) { const l = q.pose ? { o: q.pose(r.o), d: V.sub(q.pose(V.add(r.o, r.d)), q.pose(r.o)) } : r, g = q.tight ? 0 : (fat ? 11 : 3) / S.px; const t0 = hitBox(l, q.c, q.s), t = t0 ?? hitBox(l, q.c, q.s, g); if (t === null || t > wall + .1) continue;
+    const p = V.mad(l.o, l.d, t); if (q.test && !q.test(p, fat ? 9 / S.px : 0)) continue;
+    const m = V.sub(q.c, l.o), off = V.len(V.sub(m, V.mul(l.d, V.dot(m, l.d)))), score = q.tight ? t : off / Math.max(...q.s) + (t0 === null ? .5 : 0) + (q.last ? 5 : 0); if (!best || score < best.score) best = { id: q.id, p, t, score }; }
+  return best;
+}
+// the angle at which a point that turns about an axis lies nearest to the finger
+function follow(p, c, ax, x, y, from) { let a = from; const at = a => { const d = V.sub(p, c), k = Math.cos(a), s = Math.sin(a); return project(V.add(c, ax === 2 ? [k * d[0] - s * d[1], s * d[0] + k * d[1], d[2]] : ax === 1 ? [k * d[0] + s * d[2], d[1], k * d[2] - s * d[0]] : [d[0], k * d[1] - s * d[2], s * d[1] + k * d[2]])); };
+  for (let i = 0; i < 4; i++) { const q = at(a), e = at(a + .01), j = [(e[0] - q[0]) * 100, (e[1] - q[1]) * 100], l = j[0] * j[0] + j[1] * j[1]; if (l < 60) break; a += clamp(((x - q[0]) * j[0] + (y - q[1]) * j[1]) / l, -.35, .35); } return a; }
+
+// ---- sound: made here, only after a touch; the phone's silent switch keeps it quiet
+const snd = { on() { if (!this.a) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const a = this.a = new A(), c = a.createDynamicsCompressor(); this.out = a.createGain(); this.out.gain.value = .16; this.out.connect(c); c.connect(a.destination); const n = this.n = a.createBuffer(1, a.sampleRate * .3, a.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } if (this.a.state !== 'running' && !document.hidden) this.a.resume().catch(() => {}); },
+  env(g, len, at = 0, to = this.out) { const a = this.a, t = a.currentTime + at, e = a.createGain(); e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(g, t + .002); e.gain.exponentialRampToValueAtTime(.0001, t + len); e.connect(to); return [e, t]; },
+  tone(f, g, len, at = 0, type = 'sine') { if (!this.a) return; const [e, t] = this.env(g, len, at), o = this.a.createOscillator(); o.type = type; o.frequency.value = f; o.connect(e); o.start(t); o.stop(t + len + .02); return e; },
+  click(f, g, len = .02, at = 0) { if (!this.a) return; const [e, t] = this.env(g, len, at), s = this.a.createBufferSource(), b = this.a.createBiquadFilter(); s.buffer = this.n; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = 1.4; s.connect(b); b.connect(e); s.start(t, Math.random() * .2, len + .02); },
+};
+document.addEventListener('visibilitychange', () => { if (snd.a) document.hidden ? snd.a.suspend() : snd.a.resume(); });
+const buzz = ms => { if (!CALM && navigator.vibrate) navigator.vibrate(ms); };
+
+// ---- fingers
+const stopIt = e => { e.stopImmediatePropagation(); };
+canvas.addEventListener('pointerdown', e => {
+  if (e.button) return; if (snd.a) snd.on(); const hit = !S.goal && pts.size === 0 && pick(e.clientX, e.clientY, e.pointerType !== 'mouse'); if (!hit) return;
+  stopIt(e); snd.on(); touched = true; found.add(S.obj.id); ui(); canvas.setPointerCapture(e.pointerId); S.vy = S.vp = 0; canvas.style.cursor = 'grabbing';
+  const h = { ...hit, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, far: 0, obj: S.obj.id }; held.set(e.pointerId, h); PLAY[h.obj].down(h);
+}, true);
+canvas.addEventListener('pointermove', e => {
+  const h = held.get(e.pointerId); if (!h) { if (e.pointerType === 'mouse' && !e.buttons) canvas.style.cursor = pick(e.clientX, e.clientY) ? 'pointer' : ''; return; }
+  stopIt(e); h.px = h.x; h.py = h.y; h.x = e.clientX; h.y = e.clientY; h.far = Math.max(h.far, Math.hypot(h.x - h.x0, h.y - h.y0)); if (PLAY[h.obj].drag) PLAY[h.obj].drag(h);
+}, true);
+const letGo = e => { const h = held.get(e.pointerId); if (!h) return; stopIt(e); held.delete(e.pointerId); snd.on(); canvas.style.cursor = ''; PLAY[h.obj].up(h, e.type === 'pointerup' && h.far < 8 && e.timeStamp - h.t0 < 350); };
+canvas.addEventListener('pointerup', letGo, true); canvas.addEventListener('pointercancel', letGo, true); addEventListener('touchend', () => { if (found.size) snd.on(); }, { passive: true });
+
+// ---- every frame: the parts, and what a quick turn does to whatever hangs
+{ const step0 = step; let v0 = [0, 0], id = '';
+  step = dt => {
+    const P = PLAY[S.obj.id]; if (P && dt) {
+      if (id !== S.obj.id) { id = S.obj.id; v0 = [S.vy, S.vp]; }
+      if (held.size) { S.idle = -1.5; S.vy = S.vp = 0; }
+      const still = S.grab && performance.now() - (S.moved || 0) > 70, v = still ? [0, 0] : [S.vy, S.vp], c = Math.cos(S.yaw), s = Math.sin(S.yaw), a = clamp(v[0] - v0[0], -3, 3), b = clamp(v[1] - v0[1], -3, 3); v0 = v; // a turn to the right drags the hanging parts to the left
+      if (P.turned && (a || b)) P.turned(-a * c + b * s * .7, -a * s - b * c * .7);
+      P.step(dt);
+    }
+    step0(dt);
+  };
+}
+
+// the camera: release, wind lever, speed dial, rewind knob, lens ring, self-timer, the two strap rings
+{ const o = OBJECTS.find(o => o.id === 'camera'), L = [0, -.07, 0], T = [-.66, .06, .33], W = [-.74, .53, .06], CLICK = Math.PI / 6;
+  const btn = new Spring(1500, 42), lever = new Spring(190, 13), dial = new Spring(900, 24), ring = new Spring(90, 9), arm = new Spring(700, 30), eyes = [new Spring(130, 2.2), new Spring(130, 2.2)];
+  const knob = { x: 0, v: 0 }; let wound = true, shot = 9, timer = false, tooth = 0, next = 4, turnBy = null, notch = 0;
+  const by = id => [...held.values()].find(h => h.id === id);
+  const fire = () => {
+    if (!wound) { lever.v -= 3.2; snd.click(900, .25, .02); return; } // not wound on: the lever stirs, that is what it waits for
+    wound = false; shot = 0; buzz(12); snd.click(2600, .9, .025); snd.tone(190, .35, .05); snd.click(1500, .7, .035, .075); snd.click(3800, .3, .02, .10);
+  };
+  const turnable = { lever: [W, 1, -1.5, 0], ring: [L, 2, -.15, 1.25], arm: [T, 2, -1.75, 0] };
+  PLAY.camera = {
+    walls: [{ c: [0, -.06, 0], s: [2.08, 1.1, .56] }, { c: [0, .62, .02], s: [.44, .26, .36] }],
+    list: [{ id: 'btn', c: [-.74, .57, .06], s: [.16, .10, .16] }, { id: 'lever', c: [-.90, .575, -.19], s: [.20, .07, .26] }, { id: 'dial', c: [-.45, .55, 0], s: [.25, .10, .25] }, { id: 'knob', c: [.74, .60, 0], s: [.32, .19, .30] }, { id: 'arm', c: [-.66, -.01, .32], s: [.16, .30, .07] },
+      { id: 'eye0', c: [-1.115, .27, 0], s: [.05, .15, .15] }, { id: 'eye1', c: [1.115, .27, 0], s: [.05, .15, .15] },
+      { id: 'ring', last: true, c: [0, -.07, .61], s: [.96, .96, .36], test: (p, g) => { const r = Math.hypot(p[0], p[1] + .07); return r < .50 + g && (r > .31 || p[2] < .74); } }], // the glass itself is not a part: a drag there turns the camera
+    parts() { return this.list; },
+    down(h) {
+      h.last = h.x; if (h.id === 'btn') { btn.to = 1; fire(); } const t = turnable[h.id], s = { lever, ring, arm }[h.id];
+      if (t) { const a = -s.x, d = V.sub(h.p, t[0]), k = Math.cos(a), q = Math.sin(a); h.rest = V.add(t[0], t[1] === 2 ? [k * d[0] - q * d[1], q * d[0] + k * d[1], d[2]] : [k * d[0] + q * d[2], d[1], k * d[2] - q * d[0]]); h.a = s.x; h.slip = null; s.to = s.x; s.hand = true; if (h.id === 'arm') timer = false; }
+      if (h.id.startsWith('eye')) eyes[+h.id[3]].v += 7;
+    },
+    drag(h) {
+      const t = turnable[h.id], s = { lever, ring, arm }[h.id], dx = h.x - h.px;
+      if (t) { h.slip ??= h.a - follow(h.rest, t[0], t[1], h.x0, h.y0, h.a); h.f = follow(h.rest, t[0], t[1], h.x, h.y, h.f ?? h.a); const a = h.f + h.slip, lo = t[2], hi = t[3]; s.to = a < lo ? lo - Math.tanh(lo - a) * .08 : a > hi ? hi + Math.tanh(a - hi) * .08 : a; }
+      if (h.id === 'dial') { dial.raw = (dial.raw ?? dial.to) + dx / (.125 * S.px) * .8; const n = Math.round(dial.raw / CLICK) * CLICK; dial.to = n; }
+      if (h.id === 'knob') { const a = dx / (.15 * S.px); knob.x += a; knob.v = knob.v * .5 + a * 60 * .5; }
+      if (h.id.startsWith('eye')) eyes[+h.id[3]].v += clamp((h.y - h.py) * .6 + dx * .3, -6, 6);
+    },
+    up(h, tap) {
+      if (h.id === 'btn') btn.to = 0;
+      if (h.id === 'lever') { lever.hand = false; lever.to = 0; if (tap) lever.stroke = true; }
+      if (h.id === 'ring') { ring.hand = false; ring.to = tap ? (ring.x > .55 ? 0 : 1.1) : clamp(ring.x + ring.v * .10, 0, 1.1); }
+      if (h.id === 'arm') { arm.hand = false; if (tap) arm.wind = true; else if (arm.x < -.25) timer = true; else arm.to = 0; }
+      if (h.id === 'dial') { if (tap) dial.to += CLICK; dial.raw = null; }
+      if (h.id === 'knob' && tap) knob.v += 11;
+    },
+    turned(x, z) { eyes.forEach(e => { e.v -= z * 3.2 + x * 1.2; }); },
+    step(dt) {
+      btn.step(dt); shot += dt; const was = lever.x;
+      if (lever.stroke) { lever.to = -1.5; if (lever.x < -1.44) { lever.stroke = false; lever.to = 0; } }
+      lever.step(dt, lever.hand ? 2600 : lever.stroke ? 260 : 190, lever.hand ? 95 : lever.stroke ? 20 : 13); if (lever.x > 0) { if (lever.v > 1.5) snd.click(1300, Math.min(.5, lever.v * .05), .025); lever.x = 0; lever.v *= -.28; }
+      if (lever.x < was && !wound) { knob.x += (was - lever.x) * 1.4; const n = Math.floor(-lever.x / .16); if (n > tooth) { tooth = n; snd.click(3100, .22, .012); } } if (lever.x > -.05) tooth = 0;
+      if (lever.x < -1.36 && !wound) { wound = true; buzz(8); snd.click(1700, .6, .03); }
+      dial.step(dt); const n = Math.round(dial.x / CLICK); if (n !== notch) { notch = n; snd.click(3400, .35, .012); buzz(4); }
+      if (!by('knob')) knob.x += knob.v * dt; knob.v *= Math.exp(-dt * 2.6);
+      ring.step(dt, ring.hand ? 2200 : 90, ring.hand ? 85 : 12);
+      if (arm.wind) { arm.to = -1.6; if (arm.x < -1.55) { arm.wind = false; timer = true; } }
+      if (timer) { const q = Math.floor(arm.to / .09); arm.to = Math.min(0, arm.to + dt * .55); if (Math.floor(arm.to / .09) !== q) snd.click(4200, .10, .008); if (arm.to >= 0) { timer = false; btn.x = 1; fire(); } }
+      arm.step(dt, arm.hand ? 2200 : arm.wind ? 160 : 700, arm.hand ? 85 : arm.wind ? 20 : 30);
+      eyes.forEach(e => { e.step(dt); if (Math.abs(e.x) > 1.5) { e.x = Math.sign(e.x) * 1.5; e.v *= -.4; } });
+      // before the first touch: now and then one part stirs
+      if (!found.has('camera') && !CALM && (next -= dt) < 0) { next = 4.5; turnBy = turnBy === 'lever' ? 'ring' : 'lever'; if (turnBy === 'lever') lever.v = -5; else { ring.to = ring.to > .3 ? 0 : .6; } }
+    },
+    move(f, set) {
+      const s = shot < .035 ? shot / .035 : shot < .10 ? 1 : shot < .20 ? 1 - ease((shot - .10) / .10) : 0, out = .13 * ring.x / 1.1; set(0, 0, 0, out, ring.x); set(9, 0, 0, out, 0);
+      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; set(1 + i, Math.sin(a) * -.165 * s, Math.cos(a) * -.165 * s, out, 0); }
+      set(7, 0, -.052 * btn.x, 0, 0); set(8, 0, 0, 0, lever.x); set(10, 0, 0, 0, dial.x); set(11, 0, 0, 0, knob.x); set(12, 0, 0, 0, arm.x); set(13, 0, 0, 0, eyes[0].x); set(14, 0, 0, 0, eyes[1].x);
+    },
+    get state() { return { btn: btn.x, lever: lever.x, dial: dial.x, knob: knob.x, ring: ring.x, arm: arm.x, eye: eyes[0].x, wound, timer }; },
+  };
+  o.move = PLAY.camera.move;
+}
+
+// the wind bell: iron, clapper and paper strip are three pendulums, one hanging in the other. The clapper sounds only when it really meets the iron.
+{ const o = OBJECTS.find(o => o.id === 'bell'), A = [0, 1.3, 0], B = [0, .74, 0], C = [0, -.44, 0], GAP = .29; o.swing = true;
+  const pen = () => ({ x: 0, z: 0, u: 0, w: 0, to: null }), iron = pen(), clap = pen(), strip = pen(), tw = new Spring(9, 1.3); let t = 0, rang = 9;
+  // a bottom that leans to +x turns about z, one that leans to +z about -x
+  const rot = (a, p) => { const l = Math.hypot(...a); if (l < 1e-6) return p; const n = V.mul(a, 1 / l), c = Math.cos(l), s = Math.sin(l); return V.add(V.add(V.mul(p, c), V.mul(V.cross(n, p), s)), V.mul(n, V.dot(n, p) * (1 - c))); };
+  const vec = q => [-q.z, 0, q.x], turnS = () => [-strip.z, tw.x, strip.x], bAt = () => V.add(A, rot(vec(iron), V.sub(B, A))), cAt = () => V.add(bAt(), rot(vec(clap), V.sub(C, B)));
+  const inv = (a, at, home) => p => V.add(home, rot(V.mul(a, -1), V.sub(p, at)));
+  const chime = g => { if (rang < .05) return; rang = 0; const f = 1975 * (1 + (Math.random() - .5) * .004); [[1, .5, 2.6], [1.003, .25, 2.9], [2.63, .22, 1.3], [4.41, .10, .6], [6.7, .05, .25]].forEach(([k, a, l]) => snd.tone(f * k, a * g, l * (.5 + .5 * g))); snd.click(5200, .25 * g, .01); buzz(5); };
+  const pull = (q, k, c, dt, rx = 0, rz = 0) => { q.u += (-(q.x - rx) * k - q.u * c) * dt; q.w += (-(q.z - rz) * k - q.w * c) * dt; };
+  PLAY.bell = {
+    walls: [],
+    parts() { return [{ id: 'strip', c: [0, -.97, 0], s: [.46, 1.06, .14], pose: inv(turnS(), cAt(), C) }, { id: 'iron', last: true, c: [0, .42, 0], s: [1.16, .86, 1.16], pose: inv(vec(iron), A, A), test: p => Math.hypot(p[0], p[2]) < .84 && p[1] < 1.02 - Math.hypot(p[0], p[2]) * .3 }]; },
+    down(h) {
+      const R = turn(); h.n = back(R, [0, 0, 1]); h.w = V.mad(ray(h.x, h.y).o, ray(h.x, h.y).d, h.t); h.at0 = h.w; h.dx = h.p[0]; const into = V.mul([h.n[0], 0, h.n[2]], -1);
+      if (h.id === 'iron') { iron.u += into[0] * .9; iron.w += into[2] * .9; h.q = [iron.x, iron.z]; chime(.28); } else { strip.u += into[0] * 1.6; strip.w += into[2] * 1.6; tw.v += clamp(-h.dx * 22, -5, 5); h.q = [strip.x, strip.z]; }
+    },
+    // the finger holds on: the held point goes where the finger goes, in the plane that faces you
+    drag(h) {
+      const r = ray(h.x, h.y), k = V.dot(V.sub(h.at0, r.o), h.n) / V.dot(r.d, h.n), d = V.sub(V.mad(r.o, r.d, k), h.at0), q = h.id === 'iron' ? iron : strip, l = h.id === 'iron' ? Math.max(.5, 1.3 - h.p[1]) : 1.18 + Math.max(.25, -.44 - h.p[1]), m = h.id === 'iron' ? .42 : .95;
+      let x = h.q[0] + d[0] / l, z = h.q[1] + d[2] / l; const n = Math.hypot(x, z) || 1, e = m * Math.tanh(n / m); q.to = [x / n * e, z / n * e];
+    },
+    up(h) { (h.id === 'iron' ? iron : strip).to = null; },
+    turned(x, z) { iron.u += x * .22; iron.w += z * .22; clap.u += x * 1.15; clap.w += z * 1.15; strip.u += x * 1.1; strip.w += z * 1.1; tw.v += (x + z) * .5; },
+    step(dt) {
+      rang += dt; const wind = CALM ? 0 : 1, n = Math.ceil(dt * 240), h = dt / n;
+      for (let i = 0; i < n; i++) { t += h; const g = wind * (.55 + .45 * Math.sin(t * .37)), wx = g * (1.1 * Math.sin(t * 1.1) + .6 * Math.sin(t * 2.3 + 1)), wz = g * .7 * Math.sin(t * .9 + 2);
+        pull(iron, 17, .9, h); pull(clap, 23, .5, h); pull(strip, 27, 1.0, h, clap.x * .6, clap.z * .6);
+        clap.u += (strip.x - clap.x) * 5 * h; clap.w += (strip.z - clap.z) * 5 * h; strip.u += wx * h * 1.6; strip.w += wz * h * 1.6; iron.u += wx * .05 * h; tw.v += wind * (Math.sin(t * .8) + .5 * Math.sin(t * 1.9)) * 1.5 * h;
+        if (iron.to) pull(iron, 600, 42, h, ...iron.to); if (strip.to) { pull(strip, 600, 42, h, ...strip.to); pull(clap, 420, 24, h, ...strip.to); }
+        for (const q of [iron, clap, strip]) { q.x += q.u * h; q.z += q.w * h; }
+        const x = clap.x - iron.x, z = clap.z - iron.z, r = Math.hypot(x, z); if (r > GAP) { const nx = x / r, nz = z / r, v = (clap.u - iron.u) * nx + (clap.w - iron.w) * nz; clap.x = iron.x + nx * GAP; clap.z = iron.z + nz * GAP; if (v > 0) { clap.u -= nx * v * 1.3; clap.w -= nz * v * 1.3; iron.u += nx * v * .16; iron.w += nz * v * .16; if (v > .35) chime(clamp(v / 3.2, .15, 1)); } }
+      }
+      tw.step(dt); const b = bAt(), c = cAt(), a = turnS(); SWING.set([...vec(iron), 0, 0, 0, ...vec(clap), ...V.sub(b, B), ...a, ...V.sub(c, C)]);
+    },
+    get state() { return { iron: [iron.x, iron.z], clap: [clap.x, clap.z], strip: [strip.x, strip.z], rang }; },
+  };
+}
+
+// the piano: every key goes down under a finger, a finger drawn along them plays them one by one; the right pedal lets the notes ring on
+{ const o = OBJECTS.find(o => o.id === 'piano'), idle = o.move.bind(o), n = 14, w = 1.96 / n, X = i => -.98 + (i + .5) * w, WHITE = [0, 2, 4, 5, 7, 9, 11], keys = [];
+  for (let i = 0; i < n; i++) keys.push({ id: i, c: [X(i), -.012, .275], s: [w, .075, .40], semi: WHITE[i % 7] + 12 * Math.floor(i / 7), tight: true });
+  for (let i = 0; i < n - 1; i++) if (![2, 6].includes(i % 7)) keys.push({ id: keys.length, c: [X(i) + w / 2, .052, .205], s: [w * .66, .075, .25], semi: WHITE[i % 7] + 1 + 12 * Math.floor(i / 7), tight: true });
+  const sp = keys.map(() => new Spring(620, 26)), notes = [], pedals = [0, 1, 2].map(i => ({ id: 'p' + i, c: [-.13 + i * .13, -.63, .12], s: [.10, .06, .20] })), ps = pedals.map(() => new Spring(420, 20)), down = i => [...held.values()].some(h => h.key === i);
+  const damp = i => { const e = notes[i]; if (!e || !snd.a) return; notes[i] = null; const t = snd.a.currentTime; for (const g of e) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, .09); } };
+  const press = (h, i, soft = 1) => { if (h.key === i) return; const was = h.key; h.key = i; if (was != null && !down(was)) { sp[was].to = 0; if (!ps[2].to) damp(was); } if (i == null) return; sp[i].to = 1; sp[i].v = Math.max(sp[i].v, 14); if (!snd.a) return; damp(i);
+    const f = 261.63 * Math.pow(2, keys[i].semi / 12); notes[i] = [[1, .42, 2.6], [2.002, .16, 1.6], [3.006, .07, 1.0], [4.02, .035, .6]].map(([k, g, l]) => snd.tone(f * k, g * soft, l)); snd.click(700, .10 * soft, .02); };
+  PLAY.piano = {
+    walls: [{ c: [0, .30, -.10], s: [2.16, 1.32, .30] }, { c: [0, -.12, .24], s: [2.2, .1, .52] }, { c: [-1.045, .01, .24], s: [.11, .17, .54] }, { c: [1.045, .01, .24], s: [.11, .17, .54] }],
+    parts: () => [...keys, ...pedals],
+    down(h) { const i = h.id; if (typeof i === 'number') press(h, i); else ps[+i[1]].to = 1; },
+    drag(h) { if (typeof h.id !== 'number') return; const m = Math.max(1, Math.ceil(Math.hypot(h.x - h.px, h.y - h.py) / 6)); for (let j = 1; j <= m; j++) { const q = pick(h.px + (h.x - h.px) * j / m, h.py + (h.y - h.py) * j / m); press(h, q && typeof q.id === 'number' ? q.id : null, .8); } },
+    up(h) { if (typeof h.id === 'number') press(h, null); else { ps[+h.id[1]].to = 0; if (h.id === 'p2') notes.forEach((e, i) => { if (e && !down(i)) damp(i); }); } },
+    step(dt) { sp.forEach(s => { s.step(dt, s.to ? 1700 : 620, s.to ? 58 : 24); if (s.x > 1.06) { s.x = 1.06; s.v *= -.2; } }); ps.forEach(s => s.step(dt)); },
+    move(f, set) { if (!found.has('piano')) idle(f, set); else sp.forEach((s, i) => set(i, 0, 0, 0, .115 * s.x)); ps.forEach((s, i) => set(24 + i, 0, 0, 0, .20 * s.x)); },
+    get state() { return { down: sp.map((s, i) => s.x > .5 ? i : -1).filter(i => i >= 0), pedal: ps.map(s => +s.x.toFixed(2)) }; },
+  };
+  o.move = PLAY.piano.move;
+}
+
 // page: the live object on top, ten thumbnails under it. One finger turns, two fingers zoom, arrow keys turn, 1 2 3 change the style.
 const $ = s => document.querySelector(s), thumbs = [...document.querySelectorAll('#objects button')], looks = [...document.querySelectorAll('#styles button')];
 function ui() {
   looks.forEach((b, i) => b.setAttribute('aria-pressed', i === S.to)); thumbs.forEach(b => b.setAttribute('aria-pressed', b.dataset.id === S.obj.id));
-  $('#name').textContent = thumbs.find(b => b.dataset.id === S.obj.id).getAttribute('aria-label'); $('#hint').hidden = touched || !S.up;
+  const b = thumbs.find(b => b.dataset.id === S.obj.id), own = b.dataset.hint; $('#name').textContent = b.getAttribute('aria-label');
+  $('#hint').textContent = own || TURN; $('#hint').hidden = !S.up || (own ? found.has(S.obj.id) : touched); // an object with parts says so until one of them has been touched
 }
+const TURN = $('#hint').textContent;
 var touched, shown = 0; // until the first touch the page shows the three styles by itself
 looks.forEach((b, i) => b.onclick = () => { touched = true; setStyle(i); });
 const centre = now => { const b = thumbs.find(b => b.dataset.id === S.obj.id), box = $('#objects'); box.scrollTo({ left: b.offsetLeft - (box.clientWidth - b.offsetWidth) / 2, behavior: now ? 'auto' : 'smooth' }); };
 const show = (id, quiet) => { const i = OBJECTS.findIndex(o => o.id === id); if (i < 0 || OBJECTS[i] === S.obj && S.up) return; const to = S.to; setObject(i); S.to = S.from = to; S.up = true; shown = S.time; ui();
   centre(quiet || CALM); };
-thumbs.forEach(b => b.onclick = () => { touched = true; show(b.dataset.id); history.replaceState(null, '', '#' + b.dataset.id); });
+thumbs.forEach(b => b.onclick = () => { touched = true; ui(); show(b.dataset.id); history.replaceState(null, '', '#' + b.dataset.id); });
 addEventListener('hashchange', () => show(location.hash.slice(1)));
 
 const tilt = p => Math.max(-1.35, Math.min(1.35, p)), pts = new Map(); let pinch = 0;
