@@ -46,7 +46,7 @@ main{max-width:520px;margin:auto;padding:18px 20px calc(40px + env(safe-area-ins
 <script>
 window.KATACHI_CLEAR=true;window.KATACHI_PAD=[80,190];
 // no WebGL2, or it went away: the thumbnails still show their pictures
-window.katachiFail=function(){var q=function(s){return document.querySelector(s)};document.body.className='still';q('#name').textContent='いまは WebGL2 が使えないため、\n画像だけを表示しています。';
+window.katachiFail=function(){var q=function(s){return document.querySelector(s)};document.body.className='still';q('#name').textContent='このブラウザでは WebGL2 が使えないため、画像だけを表示しています。\nWebGL を有効にするか、別のブラウザで開くと、回したり動かしたりできます。\nWebGL2 is off in this browser, so these are pictures only.\nTurn it on, or open this page in another browser, to turn and play.';
 var set=function(b){q('#first').src=b.firstChild.src;document.querySelectorAll('#objects button').forEach(function(c){c.setAttribute('aria-pressed',String(c===b))})};
 set(document.querySelector('#objects [data-id="'+location.hash.slice(1).replace(/[^a-z]/g,'')+'"]')||q('#objects [aria-pressed=true]'));
 
