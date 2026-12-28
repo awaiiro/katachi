@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>かたち｜小さな立体を、三つの描き方で</title>
+<meta name="description" content="茶碗、鳥居、カメラ。指で回せる十の立体を、ピクセル、ブロック、セル画で描きます。Claude Opus 5.6 で制作。">
+<meta name="theme-color" content="#0a0a0a">
+<meta property="og:url" content="https://awaiiro.github.io/katachi/">
+<meta property="og:type" content="website"><meta property="og:locale" content="ja_JP">
+<meta property="og:title" content="かたち｜小さな立体を、三つの描き方で">
+<meta property="og:description" content="茶碗、鳥居、カメラ。指で回せる十の立体を、ピクセル、ブロック、セル画で描きます。Claude Opus 5.6 で制作。">
+<meta property="og:image" content="https://awaiiro.github.io/katachi/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="桜の枝を挿した金継ぎの茶碗。左からピクセル、ブロック、セル画。">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="かたち｜小さな立体を、三つの描き方で"><meta name="twitter:description" content="茶碗、鳥居、カメラ。指で回せる十の立体を、ピクセル、ブロック、セル画で描きます。Claude Opus 5.6 で制作。"><meta name="twitter:image" content="https://awaiiro.github.io/katachi/og.jpg">
+<link rel="icon" type="image/webp" href="stills/bowl.webp">
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+@font-face{font-family:"Katachi Title";src:url(fonts/epilogue-katachi.woff2) format("woff2");font-weight:100;font-display:swap}
+html{background:#0a0a0a;color:#d8ccd1;font:300 16px/1.85 "Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Noto Sans CJK JP","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif;-webkit-text-size-adjust:100%}
+a{color:#ffb7c5;text-underline-offset:4px;text-decoration-thickness:1px}
+#stage{position:relative;height:calc(100vh - 64px);height:calc(100svh - 64px);min-height:480px;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block;outline-offset:-3px;opacity:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}canvas:active{cursor:grabbing}.live canvas{opacity:1}
+#first{position:absolute;left:0;right:0;top:80px;bottom:190px;width:100%;height:calc(100% - 270px);object-fit:contain;image-rendering:pixelated}.live #first{display:none}
+/* the title is a thing in the room: the object stands in front of it and its shadow falls on it */
+h1{position:absolute;left:0;right:0;top:calc(40px + env(safe-area-inset-top));text-align:center;font:100 min(29.5vw,34vh)/1 "Katachi Title","Avenir Next","Segoe UI",sans-serif;letter-spacing:-.055em;text-indent:-.055em;color:#ffb7c5;pointer-events:none;white-space:nowrap}
+header{position:relative;padding:calc(12px + env(safe-area-inset-top)) 20px 58px;text-align:center;letter-spacing:.06em;pointer-events:none}
+#foot{position:absolute;left:0;right:0;bottom:0;pointer-events:none;background:linear-gradient(#0a0a0a00,#0a0a0ad9 38%,#0a0a0a 70%)}
+#label{display:flex;justify-content:center;gap:1.1em;height:32px;letter-spacing:.06em}#name{font-weight:400;color:#fbeff2}
+#styles{display:flex;justify-content:center}#styles button{pointer-events:auto;min-width:92px;height:48px;border:0;background:none;color:inherit;font:inherit;letter-spacing:.06em;cursor:pointer;touch-action:manipulation;position:relative}
+#styles button::after{content:"";position:absolute;left:14px;right:14px;bottom:7px;height:1px;background:#ffb7c5;transform:scaleX(0);transition:transform .25s}
+#styles button[aria-pressed=true]{color:#ffb7c5;font-weight:400}#styles button[aria-pressed=true]::after{transform:none}
+#objects{pointer-events:auto;position:relative;display:flex;overflow-x:auto;scrollbar-width:none;padding:6px 12px 10px;touch-action:pan-x pan-y}#objects::-webkit-scrollbar{display:none}
+#objects button{flex:none;width:72px;height:84px;padding:4px;border:0;border-bottom:1px solid #0000;background:none;cursor:pointer;opacity:.62;touch-action:manipulation pan-x pan-y}#objects button:first-child{margin-left:auto}#objects button:last-child{margin-right:auto}
+#objects img{display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated;pointer-events:none}#objects button[aria-pressed=true]{opacity:1;border-color:#ffb7c5}
+button:focus-visible,canvas:focus-visible{outline:1px solid #ffb7c5}
+main{max-width:520px;margin:auto;padding:18px 20px calc(40px + env(safe-area-inset-bottom))}main p:first-child{text-align:center;color:#fbeff2;font-weight:400;letter-spacing:.04em}main p+p{margin-top:14px;text-wrap:pretty}
+.still #styles,.still canvas{display:none}.still #label{height:auto;white-space:pre-line;text-align:center;padding:0 20px 12px}.still #hint{display:none}
+@media(hover:hover){#objects button:hover{opacity:1}#styles button:hover{color:#ffb7c5}}
+@media(prefers-reduced-motion:reduce){#styles button::after{transition:none}}
+@media(max-height:480px){#stage{min-height:0;height:100vh;height:100svh}#label,header p{display:none}header{padding:40px 0 0}h1{top:0;font-size:34vh}#styles button{height:44px}#objects{padding:0 12px 4px}#objects button{height:56px;width:52px}#first{top:40px;bottom:110px;height:calc(100% - 150px)}}
+</style></head><body>
+<section id="stage"><h1 lang="en">katachi</h1><img id="first" src="stills/bowl.webp" alt="" width="170" height="204"><canvas tabindex="0" role="img" aria-label="いま表示している立体。ドラッグか矢印キーで回せます。"></canvas>
+<header><p>小さな立体を、三つの描き方で。</p></header>
+<div id="foot"><div id="label"><p id="name" aria-live="polite">茶碗</p><p id="hint">なぞると回ります</p></div><div id="styles" role="group" aria-label="描き方"><button aria-pressed="true">ピクセル</button><button aria-pressed="false">ブロック</button><button aria-pressed="false">セル画</button></div><div id="objects" role="group" aria-label="立体"><button data-id="bowl" aria-label="茶碗" aria-pressed="true"><img src="stills/bowl.webp" alt="" width="170" height="204"></button><button data-id="torii" aria-label="鳥居" aria-pressed="false"><img src="stills/torii.webp" alt="" width="170" height="204"></button><button data-id="camera" aria-label="カメラ" aria-pressed="false"><img src="stills/camera.webp" alt="" width="170" height="204"></button><button data-id="armour" aria-label="甲冑" aria-pressed="false"><img src="stills/armour.webp" alt="" width="170" height="204"></button><button data-id="house" aria-label="家" aria-pressed="false"><img src="stills/house.webp" alt="" width="170" height="204"></button><button data-id="piano" aria-label="ピアノ" aria-pressed="false"><img src="stills/piano.webp" alt="" width="170" height="204"></button><button data-id="bell" aria-label="風鈴" aria-pressed="false"><img src="stills/bell.webp" alt="" width="170" height="204"></button><button data-id="lantern" aria-label="行灯" aria-pressed="false"><img src="stills/lantern.webp" alt="" width="170" height="204"></button><button data-id="umbrella" aria-label="和傘" aria-pressed="false"><img src="stills/umbrella.webp" alt="" width="170" height="204"></button><button data-id="keyboard" aria-label="キーボード" aria-pressed="false"><img src="stills/keyboard.webp" alt="" width="170" height="204"></button></div></div></section>
+<main>
+<p>Claude Opus 5.6 で作りました。</p>
+<p>ひとつの立体をピクセル、ブロック、セル画へ描き変える手法は、<a href="https://x.com/dottermon">dotta さん (@dottermon)</a> の実験にならったものです。並んでいる立体はどれもオリジナルで、形はすべてコードで書き、WebGL2 でその場で描いています。ライブラリも、3Dモデルや画像の素材も使っていません。</p>
+</main>
+<script>
+window.KATACHI_CLEAR=true;window.KATACHI_PAD=[80,190];
+// no WebGL2, or it went away: the thumbnails still show their pictures
+window.katachiFail=function(){var q=function(s){return document.querySelector(s)};document.body.className='still';q('#name').textContent='いまは WebGL2 が使えないため、\n画像だけを表示しています。';
+var set=function(b){q('#first').src=b.firstChild.src;document.querySelectorAll('#objects button').forEach(function(c){c.setAttribute('aria-pressed',String(c===b))})};
+set(document.querySelector('#objects [data-id="'+location.hash.slice(1).replace(/[^a-z]/g,'')+'"]')||q('#objects [aria-pressed=true]'));
+
+document.querySelectorAll('#objects button').forEach(function(b){b.onclick=function(){set(b)}})};
+</script><script src="katachi.js" defer></script></body></html>
