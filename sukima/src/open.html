@@ -1,0 +1,15 @@
+<style>/* the opening: seven lines where the seven gaps of the grate will be. Placed in hundredths of the canvas height, as the camera sees them; what moves here moves without the script */
+#gap{--a:50%;--b:12.356%;--c:0deg;--y:50.625%;--l:45.094%;--w:8.313%;position:fixed;top:0;left:50vw;width:100dvh;height:100dvh;transform:translateX(-50%);pointer-events:none}@media(orientation:portrait){#gap{--a:47.929%;--b:8.283%;--c:.218deg;--y:47.979%;--l:30.095%;--w:5.598%}}.off #gap{display:none}
+#gap i{position:absolute;left:calc(var(--a) + var(--b)*var(--i));top:var(--y);width:var(--w);height:var(--l);transform:translate(-50%,-50%) rotate(calc(var(--c) - .87deg*var(--i)))}
+#gap b{position:absolute;inset:5% 0;transition:opacity .7s}#gap b::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;margin-left:-.5px;background:linear-gradient(transparent,#d8cbb8 14%,#d8cbb8 86%,transparent);opacity:.42}
+#gap i::after{content:"";position:absolute;inset:0;box-sizing:border-box;border:1px solid #f0e4d0;border-radius:33.4%/10.9%;opacity:0}
+#gap.lit b{opacity:0}#gap.lit i::after{animation:rim 1.5s linear both}@keyframes rim{0%{opacity:0}30%{opacity:.5}60%{opacity:.36}100%{opacity:0}}
+@media(prefers-reduced-motion:no-preference){#gap b::before{animation:wait 4.2s ease-in-out infinite;animation-delay:calc(var(--i)*.26s - 3.4s)}#gap.lit i::after{animation-name:part}}@keyframes wait{0%,100%{opacity:.16;transform:scaleY(.94)}50%{opacity:.62;transform:none}}
+@keyframes part{0%{opacity:0;transform:scaleX(.03);animation-timing-function:cubic-bezier(.3,0,.2,1)}22%{opacity:.5}55%{opacity:.42;transform:none}100%{opacity:0;transform:none}}</style>
+<div id="gap" aria-hidden="true"><i style="--i:-3"><b></b></i><i style="--i:-2"><b></b></i><i style="--i:-1"><b></b></i><i style="--i:0"><b></b></i><i style="--i:1"><b></b></i><i style="--i:2"><b></b></i><i style="--i:3"><b></b></i></div>
+<script>
+// The lines never wait for ever. An error before the first picture, or 15 s in which the page is seen, the script is free and still no picture comes: what the page has instead
+{ const waits = () => document.querySelector('#gap:not(.lit)'), off = () => { document.body.className = 'off'; }; let n = 0;
+  addEventListener('error', () => { if (waits()) off(); });
+  const id = setInterval(() => { if (!waits()) clearInterval(id); else if (!document.hidden && ++n > 15) { clearInterval(id); off(); } }, 1000); }
+</script>

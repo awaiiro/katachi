@@ -27,7 +27,7 @@ The wind is one slow signal that every stem follows with its own weight.
 ## Files
 
 - `src/`: `geo` shapes, `scene1` the plants, `ground` iron and soil, `wind`, `render`, `lite` what a phone draws, `app` the view and the fingers,
-  `music` the loop, `page.html`.
+  `open` the lines that stand where the gaps will be while the scene is made, and the light that comes up after them, `music` the loop, `page.html`.
 - `node build.mjs` puts them into `index.html`.
 - The film: `src/film.js` is its clock and its moves. `node build.mjs --film`, then `node tools/film.cjs film` (needs `playwright-core`, a Chromium and `ffmpeg`).
 - Its music: `python tools/music.py music`, notes and instruments in code, no samples (needs `numpy`, `scipy` and `ffmpeg`).

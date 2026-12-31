@@ -29,6 +29,21 @@ canvas{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none;us
 @media(prefers-reduced-motion:reduce){#snd[aria-pressed=true] svg{animation:none}}
 </style></head>
 <body><canvas id="c" role="img" aria-label="排水溝の鉄格子の隙間から咲く花。風に揺れます。ドラッグで回り、ピンチやホイールで近づけます。"></canvas>
+<style>/* the opening: seven lines where the seven gaps of the grate will be. Placed in hundredths of the canvas height, as the camera sees them; what moves here moves without the script */
+#gap{--a:50%;--b:12.356%;--c:0deg;--y:50.625%;--l:45.094%;--w:8.313%;position:fixed;top:0;left:50vw;width:100dvh;height:100dvh;transform:translateX(-50%);pointer-events:none}@media(orientation:portrait){#gap{--a:47.929%;--b:8.283%;--c:.218deg;--y:47.979%;--l:30.095%;--w:5.598%}}.off #gap{display:none}
+#gap i{position:absolute;left:calc(var(--a) + var(--b)*var(--i));top:var(--y);width:var(--w);height:var(--l);transform:translate(-50%,-50%) rotate(calc(var(--c) - .87deg*var(--i)))}
+#gap b{position:absolute;inset:5% 0;transition:opacity .7s}#gap b::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;margin-left:-.5px;background:linear-gradient(transparent,#d8cbb8 14%,#d8cbb8 86%,transparent);opacity:.42}
+#gap i::after{content:"";position:absolute;inset:0;box-sizing:border-box;border:1px solid #f0e4d0;border-radius:33.4%/10.9%;opacity:0}
+#gap.lit b{opacity:0}#gap.lit i::after{animation:rim 1.5s linear both}@keyframes rim{0%{opacity:0}30%{opacity:.5}60%{opacity:.36}100%{opacity:0}}
+@media(prefers-reduced-motion:no-preference){#gap b::before{animation:wait 4.2s ease-in-out infinite;animation-delay:calc(var(--i)*.26s - 3.4s)}#gap.lit i::after{animation-name:part}}@keyframes wait{0%,100%{opacity:.16;transform:scaleY(.94)}50%{opacity:.62;transform:none}}
+@keyframes part{0%{opacity:0;transform:scaleX(.03);animation-timing-function:cubic-bezier(.3,0,.2,1)}22%{opacity:.5}55%{opacity:.42;transform:none}100%{opacity:0;transform:none}}</style>
+<div id="gap" aria-hidden="true"><i style="--i:-3"><b></b></i><i style="--i:-2"><b></b></i><i style="--i:-1"><b></b></i><i style="--i:0"><b></b></i><i style="--i:1"><b></b></i><i style="--i:2"><b></b></i><i style="--i:3"><b></b></i></div>
+<script>
+// The lines never wait for ever. An error before the first picture, or 15 s in which the page is seen, the script is free and still no picture comes: what the page has instead
+{ const waits = () => document.querySelector('#gap:not(.lit)'), off = () => { document.body.className = 'off'; }; let n = 0;
+  addEventListener('error', () => { if (waits()) off(); });
+  const id = setInterval(() => { if (!waits()) clearInterval(id); else if (!document.hidden && ++n > 15) { clearInterval(id); off(); } }, 1000); }
+</script>
 <button id="snd" type="button" aria-label="音楽" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse class="h" cx="7.6" cy="19.2" rx="3.3" ry="2.3" transform="rotate(-20 7.6 19.2)"/><path d="M10.8 18.2V3.2c.6 3.6 6.6 4.2 5.4 9.6"/></svg></button>
 <div id="m"><img alt="鉄の格子の隙間から咲く、白、桃色、紫の花。"><p>この環境では WebGL2 で描けないため、静止画を表示しています。<br><span lang="en">This device cannot draw it with WebGL2, so this is a still.</span></p></div>
 <script>
@@ -36,6 +51,7 @@ canvas{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none;us
 new MutationObserver(() => { const i = document.querySelector('#m img'); if (document.body.className === 'off' && !i.src) i.src = 'still.jpg'; }).observe(document.body, { attributes: true });
 addEventListener('error', () => { if (!window.F) document.body.className = 'off'; });
 </script><script>
+requestAnimationFrame(() => setTimeout(() => {
 // Plants as meshes. Units are cm, y is up, the grate's top is y = 0. One vertex: pos3 nrm3 uv2 (mat, seed, sway, flutter) (joint, nod)
 const V3 = { add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul: (a, s) => [a[0] * s, a[1] * s, a[2] * s], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len: a => Math.hypot(a[0], a[1], a[2]), norm: a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, mix: (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] };
 const rng = s => { s = (s * 2654435761) >>> 0 || 1; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
@@ -818,17 +834,32 @@ function scene1() {
   return { plants: G.data(), joints: G.joints, marks: G.marks, sheets: G.sheets, walls: { v: new Float32Array(wall.v), i: new Uint32Array(wall.i) }, tris: G.count(), half: 48, box: [-36, -9, -32, 36, 17, 32], sun: [-.28, .80, -.53], sunE: [11.5, 9.9, 7.6], patch, canopy, sky, wb: [1.02, 1, .97] };
 }
 
+// The opening. The page shows seven lines while the scene is made (open.html); then the light comes up as a lens would open, in stops, and the lines part to the
+// rims of the real gaps. Nothing here touches the view, and at the end nothing of it is left
+const Opening = (P, g, off) => {
+  const gap = document.getElementById('gap'), EX = P.ex, UP = 1.5, o = { t: -1, on: true }; let was = 0;
+  const gone = () => { gap.style.transition = 'opacity .2s'; gap.style.opacity = 0; }; addEventListener('pointerdown', gone, { once: true }); addEventListener('wheel', gone, { once: true, passive: true }); // once the view is turned the lines would stand wrong
+  // Before every picture. The first one is drawn in the dark: there the card still learns its programs, and no time passes.
+  // It goes by the clock, as the lines do: a slow machine shows fewer pictures, not a longer opening
+  o.step = dt => {
+    const now = performance.now(); if (o.t < 0) { o.t = 0; P.ex = EX / 256; return; }
+    if (!was) { was = now; for (let e, i = 0; i < 9 && (e = g.getError()); i++) if (e === g.OUT_OF_MEMORY) off(); gap.className = 'lit'; setTimeout(() => gap.remove(), 1700); }
+    o.t += Math.max(dt, Math.min(.2, (now - was) / 1000)); was = now; const u = Math.max(0, 1 - o.t / UP); P.ex = u ? EX * Math.pow(2, -8 * Math.pow(u, 1.45)) : EX; o.on = u > 0;
+  };
+  return o;
+};
+
 (() => {
   const c = document.getElementById('c'), q = new URLSearchParams(location.search), g = c.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: q.has('still') || q.has('hand'), powerPreference: 'high-performance' });
   const off = () => { document.body.className = 'off'; }; // the page then shows what it has instead
   if (!g || !g.getExtension('EXT_color_buffer_float')) return off();
-  c.addEventListener('webglcontextlost', e => { e.preventDefault(); window.LOST = true; setTimeout(off, 4000); }); c.addEventListener('webglcontextrestored', () => location.reload()); // the card was full or reset: begin again
+  c.addEventListener('webglcontextlost', e => { e.preventDefault(); window.LOST = true; setTimeout(off, 4000); }); c.addEventListener('webglcontextrestored', () => { if (performance.now() > 15000 || performance.getEntriesByType('navigation')[0].type !== 'reload') location.reload(); else off(); }); // the card was full or reset: begin again, but not again and again
   const P = { elev: 62, azim: 0, dist: 210, fov: 13.2, tx: 0, ty: 0, tz: 0, lens: 2.8, focus: -3.5, aa: 1.15, sunR: .0047, sky: .38, bounce: 1, ex: 2.5, con: 1.36, sat: 1.25, grain: .03, vig: .16, soft: .38, gam: 1.3, kar: .25, kl: .9, ks: .84, kg: .6, smear: 1 };
   const LIES = { fov: P.fov, tx: P.tx, tz: P.tz }, STANDS = { fov: 19.5, tx: 1.5, tz: 2.0 }, set = {}; let up = innerHeight > innerWidth, sw = innerWidth, sh = innerHeight; // upright: the flowers fill the height
   for (const [k, v] of q) if (k in P) set[k] = +v;
   Object.assign(P, up ? STANDS : LIES, set);
   const phone = Math.min(innerWidth, innerHeight) < 600, lite = phone && !q.has('still') && q.get('lite') !== '0', Q = { lite, sta: lite && 2048, map: +(q.get('map') || (phone ? 2048 : 4096)), grid: +(q.get('grid') || (phone ? 420 : 600)), pit: phone ? 160 : 320, near: +(q.get('near') || (phone ? 1536 : 3072)), sun: +(q.get('sunmap') || (lite ? 1280 : phone ? 2048 : 4096)), sky: +(q.get('skymap') || (phone ? 1024 : 2048)) };
-  const S = Camera3(g, c), t0 = performance.now(), sc = scene1(), W = Wind(g, sc.joints, { t0: 0, loop: +(q.get('loop') || 0), seed: +(q.get('seed') || 23), still: q.has('still') }), t1 = performance.now(); S.setup(sc, Q); if (lite) sc.plants = sc.sheets = null; // they are on the card, thinner
+  const S = Camera3(g, c), t0 = performance.now(), sc = scene1(), W = Wind(g, sc.joints, { t0: 0, loop: +(q.get('loop') || 0), seed: +(q.get('seed') || 23), still: q.has('still') }), t1 = performance.now(); S.setup(sc, Q); const gap = document.getElementById('gap'), open = gap && !q.has('still') && !q.has('bench') && (!q.has('hand') || q.has('open')) && Opening(P, g, off); if (gap && !open) gap.remove(); if (lite) sc.plants = sc.sheets = null; // they are on the card, thinner
   const base = { ...P }, V = { yaw: 0, pit: 0, z: 1, x: P.tx, y: P.ty, h: P.tz, f: 0, fx: P.tx, fy: P.ty, fz: P.tz }, A = { ...V }, ZM = 9; // V where the view is, A where it is going
   // zoom: half by going nearer, half by a longer lens, and the opening closes with it, so the blur grows but does not run away
   const place = () => { P.azim = base.azim + V.yaw; P.elev = base.elev + V.pit; P.dist = base.dist * Math.pow(V.z, -.45); P.fov = 2 * Math.atan(Math.tan(base.fov * Math.PI / 360) * base.dist / (P.dist * V.z)) * 180 / Math.PI; P.lens = base.lens * Math.pow(V.z, -.95); P.tx = V.x; P.ty = V.y; P.tz = V.h; const e = P.elev * Math.PI / 180, a = P.azim * Math.PI / 180; P.focus = base.focus * (1 - V.f) + V.f * -((V.fx - V.x) * Math.sin(a) * Math.cos(e) + (V.fy - V.y) * Math.sin(e) + (V.fz - V.h) * Math.cos(a) * Math.cos(e)); };
@@ -862,14 +893,14 @@ function scene1() {
   const step = dt => { const k = 1 - Math.exp(-dt * 8); moved = 0; for (const n in V) { const d = (n === 'z' ? V.z * (Math.pow(A.z / V.z, k) - 1) : (A[n] - V[n]) * k); V[n] += d; moved += Math.abs(d) * (n === 'z' ? 8 / V.z : n === 'yaw' || n === 'pit' ? 1 : n === 'f' ? 1 : n[0] === 'f' ? .5 : V.z); } place(); if (calm) W.hold(); else W.step(dt); };
   // the calmer it is, the longer the picture remembers: in a lull it gathers to the full still
   const keep = () => { const m = moved * 4 + W.speed * .45 * V.z; const e = sstep(.05, 1.6, m); return [.985 + (P.kl - .985) * e, .985 + (P.ks - .985) * e, .985 + (P.kg - .985) * e, P.gam + 5 * (1 - e)]; };
-  const frame = dt => { step(dt); S.frame(P, W, lite ? 1 : LV[lv][0], ...keep()); S.show(P); };
+  const frame = dt => { if (open && open.on) { open.step(dt); quiet = 0; } step(dt); S.frame(P, W, lite ? 1 : LV[lv][0], ...keep()); S.show(P); };
   const dbg = (q.has('debug') || q.has('bench')) && document.body.appendChild(document.createElement('div')); if (dbg) dbg.style = lite ? 'position:fixed;left:16px;top:max(16px,env(safe-area-inset-top));font:600 19px/1.4 system-ui;color:#fff;text-shadow:0 0 4px #000;white-space:pre' : 'position:fixed;left:12px;top:12px;font:13px system-ui;color:#aaa';
   const past = [], t9 = performance.now(); let seen = 0, tick = 0, beat = 16; // the last 5 s, for ?debug
   // a phone: its own pace. Safari has no clock for the card, so once a second a mark is put behind a picture and looked for until the card has passed it.
   // Not with a timer: saving power, the phone lets those run only every 30 ms. If the looks come too far apart the answer is worth nothing
   const post = new MessageChannel(), mark = t => { const s = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); g.flush(); ask = s; let was = t, gap = 0; post.port1.onmessage = () => { const n = performance.now(); if (was !== t) gap = Math.max(gap, n - was); was = n; if (g.getSyncParameter(s, g.SYNC_STATUS) !== g.SIGNALED && n - t < 120) return post.port2.postMessage(0); g.deleteSync(s); ask = null; if (gap < 6) gms = gms ? gms + (n - t - gms) * .3 : n - t; }; post.port2.postMessage(0); };
   const ride = now => {
-    requestAnimationFrame(ride); beat += (Math.min(100, now - tick) - beat) * .05; tick = now; const ms = now - last; if (ms < 1000 / pace.hz - 6) return; last = now; if (shape()) quiet = 0; if (calm && moved < .002 && ++quiet > 220) return;
+    if (document.body.className) return; requestAnimationFrame(ride); beat += (Math.min(100, now - tick) - beat) * .05; tick = now; const ms = now - last; if (ms < 1000 / pace.hz - 6) return; last = now; if (shape()) quiet = 0; if (calm && moved < .002 && ++quiet > 220) return;
     if (fit(LP[pace.lv])) quiet = 0; const t = performance.now(); frame(Math.min(.05, ms / 1000)); if (++held % 30 === 0 && !ask) mark(t); if (ms < 1000 && pace.tell(ms, gms, W.speed * Math.sqrt(V.z) < 1.2 && moved < .05)) gms = 0;
     if (dbg) { past.push([now, ms]); while (now - past[0][0] > 5000) past.shift(); if (++seen % 15 === 0) dbg.textContent = `${((past.length - 1) / (now - past[0][0]) * 1000).toFixed(1)} fps, aims at ${pace.hz}, the screen gives ${(1000 / beat).toFixed(0)}\nslowest of 5 s: ${Math.max(...past.map(p => p[1])).toFixed(0)} ms\ncard: ${gms ? gms.toFixed(0) + ' ms' : 'no word'}\nlevel ${LP.length - pace.lv} of ${LP.length}: ${w0} x ${h0}\nzoom ${V.z.toFixed(1)}, ${((now - t9) / 1000) | 0} s, start ${t9 | 0} ms`; }
   };
@@ -880,7 +911,7 @@ function scene1() {
     fit(.75e6); await run(''); await run('all'); for (const [n, k] of [['sun map', 'sunLight'], ['sky map', 'skyLight'], ['leaf light', 'gobo'], ['scene', 'draw'], ['last pass', 'show']]) await run(n, () => no(k)); await run('smear', () => { P.smear = 0; return () => { P.smear = 1; }; }); await run('script', () => { const u = ['sunLight', 'skyLight', 'gobo', 'draw', 'show', 'frame'].map(no); return () => u.forEach(f => f()); }); for (const p of [.45e6, 1.2e6, 1.9e6]) await run(p / 1e6 + ' M', () => { fit(p); return () => { fit(.75e6); }; }); await run('all again');
     res.shift(); const a = (res[0][1] + res[res.length - 1][1]) / 2; dbg.textContent = `one picture, ${w0} x ${h0}\nthe screen gives ${screen.toFixed(0)}\n` + res.map(([n, v, w]) => /^all/.test(n) ? `${n}: ${v.toFixed(1)} ms, one waited for ${w.toFixed(0)}` : n === 'script' ? `script alone: ${v.toFixed(1)}` : / M$/.test(n) ? `at ${n}: ${v.toFixed(1)}` : `${n}: ${(a - v).toFixed(1)}`).join('\n') + `\nstart ${t9 | 0} ms`; };
   const loop = now => {
-    requestAnimationFrame(loop); const ms = Math.min(100, now - last || 16); last = now; if (shape()) quiet = 0; if (calm && moved < .002 && ++quiet > 220) return; // nothing moves: the picture is finished
+    if (document.body.className) return; requestAnimationFrame(loop); const ms = Math.min(100, now - last || 16); last = now; if (shape()) quiet = 0; if (calm && moved < .002 && ++quiet > 220) return; // nothing moves: the picture is finished
     if (fit(LV[lv][1])) quiet = 0; const time = tq && !ask && held % 5 === 0; if (time) g.beginQuery(tq.TIME_ELAPSED_EXT, ask = g.createQuery()); frame(Math.min(.05, ms / 1000)); if (time) g.endQuery(tq.TIME_ELAPSED_EXT); else if (ask && g.getQueryParameter(ask, g.QUERY_RESULT_AVAILABLE)) { if (!g.getParameter(tq.GPU_DISJOINT_EXT)) { const v = g.getQueryParameter(ask, g.QUERY_RESULT) / 1e6; gms = gms ? gms + (v - gms) * .15 : v; } g.deleteQuery(ask); ask = null; }
     // steady 60 comes first: one level down when frames drop or the card is nearly full, up only when there is clearly room; four sub-pictures only close up, where moving petals need them
     ema += (ms - ema) * .04; if (++held > 70) { const [K, px] = LV[lv], [K1, px1] = LV[lv - 1] || [99, px], n = gms * (1.3 + K1) / (1.3 + K) * Math.max(1, px1 / px), to = ema > 18.2 || gms > 14.5 || !lv && V.z < 1.6 ? 1 : (gms ? n < 11.5 : !tq && rest < 3600) && ema < 17.2 ? -1 : 0; // without a timer (Firefox, Safari) it tries, and gives up after a few falls
@@ -930,4 +961,5 @@ const Tune = async (rate, phone) => {
   addEventListener('pointerup', () => { if (on && ctx.state !== 'running' && !document.hidden) play(1.6); }); // a phone call took the sound away: the next touch brings it back, only if it was on
 })();
 
+}));
 </script></body></html>
