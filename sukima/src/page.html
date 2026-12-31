@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>sukima｜格子の隙間に咲く花</title>
+<meta name="description" content="排水溝の格子から咲く花。画像も3Dモデルも使わず、コードだけで描いています。風に揺れ、指で回せます。Claude Opus 5.6 で制作。">
+<meta name="theme-color" content="#050505">
+<meta property="og:url" content="https://awaiiro.github.io/katachi/sukima/"><meta property="og:type" content="website"><meta property="og:locale" content="ja_JP">
+<meta property="og:title" content="sukima｜格子の隙間に咲く花"><meta property="og:description" content="排水溝の格子から咲く花。コードだけで描いています。風に揺れ、指で回せます。">
+<meta property="og:image" content="https://awaiiro.github.io/katachi/sukima/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="鉄の格子の隙間から咲く、白、桃色、紫の花。">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:,">
+<style>
+html,body{margin:0;height:100%;background:#050505;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#m{display:none}
+.off canvas{display:none}.off #m{display:block;position:fixed;inset:0;color:#b9b0ab;font:300 14px/1.8 "Hiragino Sans","Noto Sans JP","Noto Sans CJK JP",sans-serif;text-align:center}
+#m img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#m p{position:absolute;left:0;right:0;bottom:0;margin:0;padding:36px 20px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(#0500,#050505d9 45%)}
+#snd{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:48px;height:48px;padding:0;border:0;background:none;color:#efe6e0;opacity:.5;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:opacity .8s}
+#snd[hidden],.off #snd{display:none}
+#snd svg{display:block;width:26px;height:26px;margin:auto;overflow:visible;fill:none;stroke:currentColor;stroke-width:1.1;stroke-linecap:round;filter:drop-shadow(0 0 3px #000)}
+#snd .h{fill:currentColor;fill-opacity:0;transition:fill-opacity .8s}
+#snd[aria-pressed=true]{opacity:.95}
+#snd[aria-pressed=true] .h{fill-opacity:1}
+#snd[aria-pressed=true] svg{animation:sway 5s ease-in-out infinite;transform-origin:35% 85%}
+@keyframes sway{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(5deg)}}
+@media(hover:hover){#snd:hover{opacity:.95}}
+#snd:focus-visible{outline:1px solid #efe6e0;outline-offset:-4px}
+@media(prefers-reduced-motion:reduce){#snd[aria-pressed=true] svg{animation:none}}
+</style></head>
+<body><canvas id="c" role="img" aria-label="排水溝の鉄格子の隙間から咲く花。風に揺れます。ドラッグで回り、ピンチやホイールで近づけます。"></canvas>
+<button id="snd" type="button" aria-label="音楽" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse class="h" cx="7.6" cy="19.2" rx="3.3" ry="2.3" transform="rotate(-20 7.6 19.2)"/><path d="M10.8 18.2V3.2c.6 3.6 6.6 4.2 5.4 9.6"/></svg></button>
+<div id="m"><img alt="鉄の格子の隙間から咲く、白、桃色、紫の花。"><p>この環境では WebGL2 で描けないため、静止画を表示しています。<br><span lang="en">This device cannot draw it with WebGL2, so this is a still.</span></p></div>
+<script>
+// no WebGL2, a card that cannot do it, or an error while starting: the still instead. It is only loaded then.
+new MutationObserver(() => { const i = document.querySelector('#m img'); if (document.body.className === 'off' && !i.src) i.src = 'still.jpg'; }).observe(document.body, { attributes: true });
+addEventListener('error', () => { if (!window.F) document.body.className = 'off'; });
+</script><script>
+/*CODE*/
+</script></body></html>

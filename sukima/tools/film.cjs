@@ -1,0 +1,14 @@
+// node tools/film.cjs OUT [--w 540 --h 675 --n 24 --e 4 --fps 60 --to SECONDS] : the film of the layers (src/film.js), OUT.mp4
+// --at 1,5,7.5 : only these seconds, as one sheet OUT.png (--cols 4)   --curve : only OUT.json, where everything is over the time
+const PW = process.env.PW || 'playwright-core', { chromium } = require(PW), cp = require('child_process'), a = process.argv.slice(2), opt = (n, d) => { const i = a.indexOf('--' + n); return i < 0 ? d : a[i + 1]; };
+(async () => {
+  const b = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium', args: ['--headless=new', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] }), p = await b.newPage({ reducedMotion: 'reduce', viewport: { width: +opt('w', 540), height: +opt('h', 675) } });
+  p.on('pageerror', e => { console.log('ERR', e.message); process.exit(1); }); p.on('console', m => ['error', 'warning'].includes(m.type()) && console.log(m.text().slice(0, 300)));
+  await p.goto('file://' + process.cwd() + '/film.html?still&' + opt('q', '')); await p.waitForFunction('window.FILM', null, { timeout: 60000 });
+  if (a.includes('--curve')) { require('fs').writeFileSync(a[0] + '.json', JSON.stringify(await p.evaluate('FILM.curve()'))); console.log(a[0] + '.json', JSON.stringify(await p.evaluate('[FILM.gusts,FILM.T]'))); return b.close(); }
+  const at = opt('at'), fps = +opt('fps', 60), N = +opt('n', 24), T0 = Date.now(), ts = at ? at.split(',').map(Number) : Array.from({ length: Math.round((opt('to', await p.evaluate('FILM.end')) - opt('from', 0)) * fps) }, (_, i) => +opt('from', 0) + i / fps), cols = +opt('cols', 4);
+  const enc = at ? ['-vf', `tile=${Math.min(cols, ts.length)}x${Math.ceil(ts.length / cols)}`, '-frames:v', '1', a[0] + '.png'] : ['-c:v', 'libx264', '-x264-params', 'aq-mode=3', '-preset', 'slow', '-crf', opt('crf', '14'), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-vf', 'crop=trunc(iw/2)*2:trunc(ih/2)*2,scale=out_color_matrix=bt709:out_range=tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', a[0] + '.mp4'];
+  const ff = cp.spawn('nice', ['ffmpeg', '-v', 'error', '-y', '-threads', '4', '-f', 'image2pipe', '-c:v', 'png', '-framerate', '' + fps, '-i', '-', ...enc], { stdio: ['pipe', 'inherit', 'inherit'] });
+  for (const [i, t] of ts.entries()) { await p.evaluate(([t, n, e]) => FILM.at(t, n, e), [t, N, +opt('e', 4)]); if (await p.evaluate('window.LOST')) throw new Error('the card dropped the page at ' + t); if (!ff.stdin.write(await p.screenshot())) await new Promise(r => ff.stdin.once('drain', r)); if (i % 240 === 0 && !at) console.log(t.toFixed(1), 's of the film,', ((Date.now() - T0) / 1000).toFixed(0), 's'); }
+  ff.stdin.end(); await new Promise(r => ff.on('close', r)); console.log(a[0], 'GL', await p.evaluate('F.g.getError()'), ((Date.now() - T0) / 1000).toFixed(0) + ' s'); await b.close();
+})();
